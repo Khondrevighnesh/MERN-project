@@ -1,0 +1,493 @@
+Absolutely! Let’s separate the **frontend** and **backend** folders clearly with full code for both. I’ll structure it so you can copy-paste and run directly.
+
+---
+
+# **Project Structure**
+
+```
+mern-product-crud/
+├── backend/
+└── frontend/
+```
+
+---
+
+# **1️⃣ Backend**
+
+### **Folder Structure**
+
+```
+backend/
+├── controllers/
+│   └── productController.js
+├── models/
+│   └── Product.js
+├── routes/
+│   └── productRoutes.js
+├── server.js
+├── package.json
+└── .env
+```
+
+---
+
+### **backend/package.json**
+
+```json
+{
+  "name": "mern-backend",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.0.0",
+    "express": "^4.18.2",
+    "mongoose": "^7.0.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.0"
+  }
+}
+```
+
+---
+
+### **backend/.env**
+
+```
+MONGO_URI=mongodb://127.0.0.1:27017/productsdb
+PORT=5000
+```
+
+---
+
+### **backend/models/Product.js**
+
+```js
+const mongoose = require('mongoose');
+
+const productSchema = new mongoose.Schema({
+  name: { type: String, required: true },
+  price: { type: Number, required: true },
+  category: { type: String, default: 'General' },
+  description: { type: String, default: '' },
+  stock: { type: Number, default: 0 },
+  rating: { type: Number, default: 0 },
+  image: { type: String, default: '' },
+}, { timestamps: true });
+
+module.exports = mongoose.model('Product', productSchema);
+```
+
+---
+
+### **backend/controllers/productController.js**
+
+```js
+const Product = require('../models/Product');
+
+// Predefined categories
+const CATEGORIES = ['Electronics', 'Clothing', 'Books', 'Sports', 'Home', 'General'];
+
+// Get products with filters, search, pagination
+const getProducts = async (req, res) => {
+  try {
+    const { category, minPrice, maxPrice, search, page = 1, limit = 6 } = req.query;
+
+    let filter = {};
+    if(category) filter.category = category;
+    if(minPrice || maxPrice) filter.price = {};
+    if(minPrice) filter.price.$gte = Number(minPrice);
+    if(maxPrice) filter.price.$lte = Number(maxPrice);
+    if(search) filter.name = { $regex: search, $options: 'i' };
+
+    const total = await Product.countDocuments(filter);
+    const products = await Product.find(filter)
+      .skip((page-1)*limit)
+      .limit(Number(limit))
+      .sort({ createdAt: -1 });
+
+    res.json({ total, page: Number(page), pages: Math.ceil(total/limit), products, categories: CATEGORIES });
+  } catch(err) {
+    res.status(500).json({ message: 'Server error', error: err });
+  }
+};
+
+// Create product
+const createProduct = async (req, res) => {
+  try {
+    const { category } = req.body;
+    if(category && !CATEGORIES.includes(category)) req.body.category = 'General';
+
+    const product = new Product(req.body);
+    await product.save();
+    res.status(201).json(product);
+  } catch(err) {
+    res.status(400).json({ message: 'Error creating product', error: err });
+  }
+};
+
+// Update product
+const updateProduct = async (req, res) => {
+  try {
+    const { category } = req.body;
+    if(category && !CATEGORIES.includes(category)) req.body.category = 'General';
+
+    const updated = await Product.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    if(!updated) return res.status(404).json({ message: 'Product not found' });
+    res.json(updated);
+  } catch(err) {
+    res.status(500).json({ message: 'Server error', error: err });
+  }
+};
+
+// Delete product
+const deleteProduct = async (req, res) => {
+  try {
+    const deleted = await Product.findByIdAndDelete(req.params.id);
+    if(!deleted) return res.status(404).json({ message: 'Product not found' });
+    res.json({ message: 'Product deleted' });
+  } catch(err) {
+    res.status(500).json({ message: 'Server error', error: err });
+  }
+};
+
+module.exports = { getProducts, createProduct, updateProduct, deleteProduct };
+```
+
+---
+
+### **backend/routes/productRoutes.js**
+
+```js
+const express = require('express');
+const router = express.Router();
+const { getProducts, createProduct, updateProduct, deleteProduct } = require('../controllers/productController');
+
+router.get('/', getProducts);
+router.post('/', createProduct);
+router.put('/:id', updateProduct);
+router.delete('/:id', deleteProduct);
+
+module.exports = router;
+```
+
+---
+
+### **backend/server.js**
+
+```js
+const express = require('express');
+const mongoose = require('mongoose');
+const dotenv = require('dotenv');
+const cors = require('cors');
+const productRoutes = require('./routes/productRoutes');
+
+dotenv.config();
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+mongoose.connect(process.env.MONGO_URI)
+  .then(()=>console.log('✅ MongoDB connected'))
+  .catch(err=>console.error('❌ MongoDB error', err));
+
+app.use('/api/products', productRoutes);
+
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, ()=>console.log(`🚀 Server running on port ${PORT}`));
+```
+
+---
+
+# **2️⃣ Frontend**
+
+### **Folder Structure**
+
+```
+frontend/
+├── src/
+│   ├── App.jsx
+│   ├── index.js
+│   ├── index.css
+│   ├── pages/
+│   │   ├── ProductListPage.jsx
+│   │   └── ProductFormPage.jsx
+│   ├── components/
+│   │   ├── Filters.jsx
+│   │   ├── Pagination.jsx
+│   │   ├── ProductCard.jsx
+│   │   └── ProductForm.jsx
+│   └── utils/
+│       └── axiosConfig.js
+├── package.json
+└── vite.config.js
+```
+
+---
+
+### **frontend/package.json**
+
+```json
+{
+  "name": "mern-frontend",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "axios": "^1.6.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-router-dom": "^6.15.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.0.0",
+    "vite": "^5.1.0"
+  }
+}
+```
+
+---
+
+### **frontend/src/utils/axiosConfig.js**
+
+```js
+import axios from 'axios';
+
+const instance = axios.create({ baseURL: 'http://localhost:5000/api' });
+
+export default instance;
+```
+
+---
+
+### **frontend/src/App.jsx**
+
+```jsx
+import React from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import ProductListPage from './pages/ProductListPage';
+import ProductFormPage from './pages/ProductFormPage';
+
+function App() {
+  return (
+    <Router>
+      <Routes>
+        <Route path="/products" element={<ProductListPage />} />
+        <Route path="/products/add" element={<ProductFormPage />} />
+        <Route path="/products/edit/:id" element={<ProductFormPage />} />
+        <Route path="*" element={<Navigate to="/products" />} />
+      </Routes>
+    </Router>
+  );
+}
+
+export default App;
+```
+
+---
+
+### **frontend/src/pages/ProductListPage.jsx**
+
+```jsx
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import axios from '../utils/axiosConfig';
+import ProductCard from '../components/ProductCard';
+import Pagination from '../components/Pagination';
+import Filters from '../components/Filters';
+
+export default function ProductListPage() {
+  const [productsData, setProductsData] = useState({ products: [], total: 0, pages: 0, page: 1 });
+  const [filters, setFilters] = useState({ category: '', search: '', minPrice: '', maxPrice: '' });
+  const [categories, setCategories] = useState([]);
+
+  const fetchProducts = async (page = 1) => {
+    const query = new URLSearchParams({ ...filters, page, limit: 6 });
+    const res = await axios.get(`/products?${query}`);
+    setProductsData(res.data);
+    if(res.data.categories) setCategories(res.data.categories);
+  };
+
+  useEffect(() => { fetchProducts(); }, [filters]);
+
+  return (
+    <div className="p-8 max-w-6xl mx-auto">
+      <div className="flex justify-between items-center mb-6">
+        <h1 className="text-3xl font-bold text-indigo-600">Products</h1>
+        <Link to="/products/add" className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition">+ Add Product</Link>
+      </div>
+
+      <Filters filters={filters} setFilters={setFilters} categories={categories} />
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        {productsData.products.length > 0 ? (
+          productsData.products.map(p => <ProductCard key={p._id} product={p} fetchProducts={fetchProducts} />)
+        ) : (
+          <p className="text-gray-500 col-span-full text-center">No products found.</p>
+        )}
+      </div>
+
+      <Pagination pages={productsData.pages} page={productsData.page} setPage={fetchProducts} />
+    </div>
+  );
+}
+```
+
+---
+
+### **frontend/src/components/Filters.jsx**
+
+```jsx
+import React from 'react';
+
+export default function Filters({ filters, setFilters, categories }) {
+  const handleChange = e => setFilters({ ...filters, [e.target.name]: e.target.value });
+
+  return (
+    <div className="flex flex-wrap gap-2 mb-4">
+      <input name="search" placeholder="Search" value={filters.search} onChange={handleChange} className="p-2 border rounded flex-1 min-w-[150px]" />
+      <select name="category" value={filters.category} onChange={handleChange} className="p-2 border rounded min-w-[150px]">
+        <option value="">All Categories</option>
+        {categories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+      </select>
+      <input name="minPrice" type="number" placeholder="Min Price" value={filters.minPrice} onChange={handleChange} className="p-2 border rounded w-24" />
+      <input name="maxPrice" type="number" placeholder="Max Price" value={filters.maxPrice} onChange={handleChange} className="p-2 border rounded w-24" />
+      <button onClick={() => setFilters({ category: '', search: '', minPrice: '', maxPrice: '' })} className="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300 transition">Clear</button>
+    </div>
+  );
+}
+```
+
+---
+
+### **frontend/src/components/ProductCard.jsx**
+
+```jsx
+import React from 'react';
+import { Link } from 'react-router-dom';
+import axios from '../utils/axiosConfig';
+
+export default function ProductCard({ product, fetchProducts }) {
+  const deleteProduct = async () => {
+    if(!window.confirm('Delete this product?')) return;
+    await axios.delete(`/products/${product._id}`);
+    fetchProducts();
+  };
+
+  return (
+    <div className="bg-white rounded-xl shadow-md overflow-hidden hover:shadow-lg transition-shadow">
+      <img src={product.image || `https://via.placeholder.com/400x250?text=${product.name}`} alt={product.name} className="w-full h-48 object-cover" />
+      <div className="p-4">
+        <h3 className="text-lg font-bold text-indigo-600">{product.name}</h3>
+        <p className="text-gray-500">{product.category}</p>
+        <p className="text-gray-700 mt-2">{product.description?.slice(0,80)}...</p>
+        <p className="mt-2 font-semibold">₹{product.price} | Stock: {product.stock} | ⭐ {product.rating}</p>
+        <div className="flex gap-2 mt-3">
+          <Link to={`/products/edit/${product._id}`} className="flex-1 text-center px-3 py-1 bg-yellow-400 text-white rounded hover:bg-yellow-500 transition">Edit</Link>
+          <button onClick={deleteProduct} className="flex-1 text-center px-3 py-1 bg-red-500 text-white rounded hover:bg-red-600 transition">Delete</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+```
+
+---
+
+### **frontend/src/components/ProductForm.jsx**
+
+```jsx
+import React from 'react';
+
+export default function ProductForm({ product, setProduct, handleSubmit, categories }) {
+  const onSubmit = e => { e.preventDefault(); handle
+```
+
+
+Submit(product); };
+const inputClass = "p-3 border rounded w-full";
+
+return ( <form onSubmit={onSubmit} className="grid gap-3 bg-white p-6 rounded-xl shadow-md">
+<input placeholder="Name" value={product.name} onChange={e=>setProduct({...product,name:e.target.value})} className={inputClass} />
+<input type="number" placeholder="Price" value={product.price} onChange={e=>setProduct({...product,price:e.target.value})} className={inputClass} />
+<select value={product.category} onChange={e=>setProduct({...product,category:e.target.value})} className={inputClass}>
+{categories.map(c => <option key={c} value={c}>{c}</option>)} </select>
+<input type="number" placeholder="Stock" value={product.stock} onChange={e=>setProduct({...product,stock:e.target.value})} className={inputClass} />
+<input type="number" step="0.1" min="0" max="5" placeholder="Rating" value={product.rating} onChange={e=>setProduct({...product,rating:e.target.value})} className={inputClass} />
+<input placeholder="Image URL" value={product.image} onChange={e=>setProduct({...product,image:e.target.value})} className={inputClass} />
+<textarea placeholder="Description" value={product.description} onChange={e=>setProduct({...product,description:e.target.value})} className={inputClass} rows={4} /> <button className="px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700 transition">Save Product</button> </form>
+);
+}
+
+````
+
+---
+
+### **frontend/src/pages/ProductFormPage.jsx**
+
+```jsx
+import React, { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import axios from '../utils/axiosConfig';
+import ProductForm from '../components/ProductForm';
+
+export default function ProductFormPage(){
+  const navigate = useNavigate();
+  const { id } = useParams();
+  const [product, setProduct] = useState({ name:'', price:'', category:'General', description:'', stock:0, rating:0, image:'' });
+  const [categories, setCategories] = useState([]);
+
+  useEffect(()=>{
+    axios.get('/products').then(res=> setCategories(res.data.categories || []));
+    if(id){
+      axios.get('/products').then(res=>{
+        const p = res.data.products.find(p=>p._id===id);
+        if(p) setProduct(p);
+      });
+    }
+  },[id]);
+
+  const handleSubmit = async (form) => {
+    try{
+      if(id) await axios.put(`/products/${id}`, form);
+      else await axios.post('/products', form);
+      navigate('/products');
+    } catch(err){ console.error(err); }
+  };
+
+  return <div className="p-8 max-w-2xl mx-auto"><ProductForm product={product} setProduct={setProduct} handleSubmit={handleSubmit} categories={categories} /></div>;
+}
+````
+
+---
+
+### **frontend/src/components/Pagination.jsx**
+
+```jsx
+import React from 'react';
+export default function Pagination({ pages, page, setPage }){
+  const numbers = Array.from({length:pages}, (_,i)=>i+1);
+  return (
+    <div className="flex gap-2 justify-center mt-4">
+      {numbers.map(n=>(
+        <button key={n} onClick={()=>setPage(n)} className={`px-3 py-1 rounded ${n===page?'bg-indigo-600 text-white':'border'}`}>{n}</button>
+      ))}
+    </div>
+  );
+}
+```
+
+---
+
+✅ Now your **frontend and backend are fully separated**, with CRUD, search, filters, categories, and modern UI.
+
+I can also provide a **zip-ready folder structure** with all these files for easy copy-paste if you want.
+
+Do you want me to do that?
